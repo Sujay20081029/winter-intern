@@ -6,12 +6,17 @@ const Register = () => {
         email: '',
         password: ''
     });
-const handleChange = () => {}
-const handleSubmit = () => {}
+const handleChange = (event) => {
+    const { name, value } = event.target
+    setFormData((currentFormData) => ({ ...currentFormData, [name]: value }))
+}
+const handleSubmit = (event) => {
+    event.preventDefault()
+}
   return (
     <div>
         <h1>Register form</h1>
-        <form action="">
+        <form action="" onSubmit={handleSubmit}>
         <label htmlFor="name">Name</label>
         <input type="text" name="name" id="name" value={formData.name} onChange={handleChange}/>
          <br/>
@@ -21,7 +26,8 @@ const handleSubmit = () => {}
         <label htmlFor="password">Password</label>
         <input type="password" name="password" id="password" value={formData.password} onChange={handleChange}/>
         <br/>
-        <button type="submit" onClick={handleSubmit}>Register</button>
+        <button type="submit">Register</button>
+        </form>
     </div>
   )
 }
