@@ -1,48 +1,80 @@
 import mongoose from 'mongoose'
 
-const taskSchema = new mongoose.Schema(
+const attachmentSchema = new mongoose.Schema(
   {
-    title: {
+    url: {
       type: String,
       required: true,
-      trim: true,
-      minlength: 1,
-      maxlength: 200,
+      validate: {
+        validator: (value) => {
+          try {
+            return new URL(value).protocol === 'https:'
+          } catch {
+            return false
+          }
+        },
+        message: 'Attachment URLs must use HTTPS.',
+      },
     },
-    description: {
+    publicId: { type: String, required: true, trim: true, maxlength: 255 },
+    originalName: { type: String, required: true, trim: true, maxlength: 160 },
+    format: { type: String, enum: ['jpg', 'png', 'webp'], required: true },
+    bytes: { type: Number, required: true, min: 1, max: 5 * 1024 * 1024 },
+    uploadedAt: { type: Date, required: true, default: Date.now },
+  },
+  { timestamps: false },
+)
+
+const taskSchema = new mongoose.Schema(
+  {
+    title: { type: String, required: true, trim: true, maxlength: 80 },
+    description: { type: String, trim: true, default: '', maxlength: 500 },
+    category: {
       type: String,
-      trim: true,
-      maxlength: 5000,
-      default: '',
+      enum: ['Product', 'Design', 'Engineering', 'Marketing', 'Operations'],
+      default: 'Product',
     },
     status: {
       type: String,
-      enum: ['todo', 'in_progress', 'done'],
-      default: 'todo',
+      enum: ['pending', 'in-progress', 'completed'],
+      default: 'pending',
+      index: true,
     },
     priority: {
       type: String,
       enum: ['low', 'medium', 'high'],
       default: 'medium',
     },
-    dueDate: {
-      type: Date,
-    },
+    dueDate: { type: Date, default: undefined },
     assignedTo: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
+      default: undefined,
+    },
+    attachments: {
+      type: [attachmentSchema],
+      default: [],
+      validate: {
+        validator: (attachments) => attachments.length <= 5,
+        message: 'A task can have at most 5 attachments.',
+      },
     },
   },
   {
     timestamps: true,
     strict: 'throw',
     toJSON: {
-      transform(doc, ret) {
-        delete ret.__v
-        return ret
+      transform(_document, result) {
+        result.id = result._id.toString()
+        delete result._id
+        delete result.__v
+        return result
       },
     },
   },
 )
 
-export default mongoose.model('Task', taskSchema)
+taskSchema.index({ createdAt: -1 })
+taskSchema.index({ dueDate: 1 })
+
+export default mongoose.models.Task || mongoose.model('Task', taskSchema)

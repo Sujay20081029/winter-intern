@@ -1,76 +1,67 @@
 import cors from 'cors'
 import express from 'express'
 import helmet from 'helmet'
-import taskRoutes from './routes/tasks.js'
-import userRoutes from './routes/users.js'
+import taskRoutes from './routes/taskRoutes.js'
+import userRoutes from './routes/userRoutes.js'
+import { errorHandler } from './middleware/errorHandler.js'
+import { notFound } from './middleware/notFound.js'
 
-const app = express()
-const allowedOrigins = new Set(
-  (process.env.ALLOWED_ORIGINS ?? 'http://localhost:5173')
+const defaultOrigins = ['http://localhost:5173', 'http://localhost:5174']
+
+export function getAllowedOrigins(value = process.env.FRONTEND_ORIGINS) {
+  const origins = (value || defaultOrigins.join(','))
     .split(',')
     .map((origin) => origin.trim())
-    .filter(Boolean),
-)
+    .filter(Boolean)
 
-app.disable('x-powered-by')
-app.use(helmet())
-app.use(cors({
-  origin(origin, callback) {
-    if (!origin || allowedOrigins.has(origin)) {
-      callback(null, true)
-      return
-    }
-
-    callback(new Error('Origin not allowed by CORS'))
-  },
-  methods: ['GET', 'POST', 'PATCH', 'DELETE'],
-  allowedHeaders: ['Content-Type'],
-}))
-app.use(express.json({ limit: '100kb' }))
-
-app.get('/api/health', (req, res) => {
-  res.json({ status: 'ok' })
-})
-app.use('/api/users', userRoutes)
-app.use('/api/tasks', taskRoutes)
-
-app.use((req, res) => {
-  res.status(404).json({ error: 'Route not found' })
-})
-
-app.use((error, req, res, next) => {
-  if (res.headersSent) {
-    next(error)
-    return
+  if (origins.includes('*')) {
+    throw new Error('FRONTEND_ORIGINS must contain explicit origins, not a wildcard.')
   }
 
-  if (error.message === 'Origin not allowed by CORS') {
-    res.status(403).json({ error: 'Origin not allowed' })
-    return
-  }
+  return origins
+}
 
-  if (error instanceof SyntaxError && error.status === 400 && 'body' in error) {
-    res.status(400).json({ error: 'Invalid JSON body' })
-    return
-  }
+export function createApp() {
+  const app = express()
+  const allowedOrigins = new Set(getAllowedOrigins())
 
-  if (error.name === 'ValidationError' || error.name === 'CastError') {
-    res.status(400).json({ error: error.message })
-    return
-  }
+  app.disable('x-powered-by')
+  app.use(helmet({
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'none'"],
+        baseUri: ["'none'"],
+        formAction: ["'none'"],
+        frameAncestors: ["'none'"],
+      },
+    },
+    referrerPolicy: { policy: 'no-referrer' },
+  }))
+  app.use(cors({
+    credentials: false,
+    optionsSuccessStatus: 204,
+    origin(origin, callback) {
+      if (!origin || allowedOrigins.has(origin)) {
+        callback(null, true)
+      } else {
+        const error = new Error('Origin is not allowed.')
+        error.status = 403
+        error.code = 'CORS_ORIGIN_DENIED'
+        callback(error)
+      }
+    },
+  }))
+  app.use(express.json({ limit: '32kb', strict: true }))
 
-  if (Number.isInteger(error.status) && error.status >= 400 && error.status < 500) {
-    res.status(error.status).json({ error: error.message })
-    return
-  }
+  app.get('/api/health', (_req, res) => {
+    res.json({ success: true, data: { status: 'ok' } })
+  })
+  app.use('/api/tasks', taskRoutes)
+  app.use('/api/users', userRoutes)
+  app.use(notFound)
+  app.use(errorHandler)
 
-  if (error.code === 11000) {
-    res.status(409).json({ error: 'A record with that unique value already exists' })
-    return
-  }
+  return app
+}
 
-  console.error(error)
-  res.status(500).json({ error: 'Internal server error' })
-})
-
-export default app
+export default createApp

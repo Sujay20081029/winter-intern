@@ -2,38 +2,31 @@ import mongoose from 'mongoose'
 
 const userSchema = new mongoose.Schema(
   {
-    name: {
-      type: String,
-      required: true,
-      trim: true,
-      minlength: 1,
-      maxlength: 100,
-    },
+    name: { type: String, required: true, trim: true, maxlength: 100 },
     email: {
       type: String,
       required: true,
       trim: true,
       lowercase: true,
       maxlength: 254,
-      match: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
       unique: true,
     },
-    age: {
-      type: Number,
-      min: 0,
-      max: 130,
-    },
+    role: { type: String, enum: ['user', 'admin'], default: 'user' },
   },
   {
     timestamps: true,
     strict: 'throw',
     toJSON: {
-      transform(doc, ret) {
-        delete ret.__v
-        return ret
+      transform(_document, result) {
+        result.id = result._id.toString()
+        delete result._id
+        delete result.__v
+        return result
       },
     },
   },
 )
 
-export default mongoose.model('User', userSchema)
+userSchema.index({ createdAt: -1 })
+
+export default mongoose.models.User || mongoose.model('User', userSchema)
