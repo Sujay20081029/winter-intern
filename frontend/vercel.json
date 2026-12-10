@@ -3,5 +3,15 @@
   "framework": "vite",
   "installCommand": "npm ci --prefix ..",
   "buildCommand": "npm run build --prefix ..",
-  "outputDirectory": "../dist"
+  "outputDirectory": "../dist",
+  "rewrites": [
+    {
+      "source": "/api/:path*",
+      "destination": "https://winter-intern-z95i.onrender.com/api/:path*"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
+  ]
 }
