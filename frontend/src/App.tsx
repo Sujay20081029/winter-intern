@@ -8,6 +8,7 @@ import { SystemBanner } from './components/SystemBanner';
 import { TaskCard } from './components/TaskCard';
 import { TaskCreationForm } from './components/TaskCreationForm';
 import { appEnv } from './config/env';
+import { readApiJson } from './lib/apiResponse';
 import { SystemBannerEngine } from './lib/systemBannerEngine';
 import type { SidebarFilter, TaskItem, WorkspacePage } from './types/task';
 
@@ -18,7 +19,7 @@ function getWorkspacePage(): WorkspacePage {
 
 async function requestTasks(): Promise<TaskItem[]> {
   const response = await fetch('/api/tasks', { credentials: 'include' });
-  const body = await response.json();
+  const body = await readApiJson(response);
   if (!response.ok) {
     throw new Error(body.error?.message ?? 'Unable to load tasks.');
   }
@@ -58,7 +59,7 @@ export function App() {
     fetch('/api/auth/me', { credentials: 'include' })
       .then(async (response) => {
         if (response.status === 401) return null;
-        const body = await response.json();
+        const body = await readApiJson(response);
         if (!response.ok) {
           throw new Error(body.error?.message ?? 'Unable to verify your session.');
         }
