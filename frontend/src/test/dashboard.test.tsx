@@ -2,7 +2,6 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
-import { TaskCard } from '../components/TaskCard';
 import { INITIAL_TASKS } from '../data/initialTasks';
 import { SystemBannerEngine } from '../lib/systemBannerEngine';
 
@@ -140,77 +139,6 @@ describe('PulseWorks AI Dashboard', () => {
       title: 'Synthesize multi-region telemetry digest',
       description: 'Aggregate hourly inference latency traces across us-east and eu-central workers and emit anomaly scores.',
     });
-  });
-
-  it('asks questions about an attached document and displays cited sources', async () => {
-    const user = userEvent.setup();
-    const task = INITIAL_TASKS[0];
-    if (!task) throw new Error('Expected a seeded task for this test.');
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        data: {
-          answer: 'The policy requires approval. [Source 1]',
-          sources: [{ id: 1, chunk: 3, excerpt: 'Critical changes need review.' }],
-        },
-      }),
-    });
-    vi.stubGlobal('fetch', fetchMock);
-    render(
-      <TaskCard
-        task={{
-          ...task,
-          attachmentUrl: 'https://res.cloudinary.com/demo/raw/upload/policy.pdf',
-          attachmentName: 'policy.pdf',
-          attachmentKind: 'document',
-        }}
-      />,
-    );
-
-    await user.type(screen.getByLabelText('Ask a question about policy.pdf'), 'What requires approval?');
-    await user.click(screen.getByRole('button', { name: 'Ask' }));
-
-    expect(await screen.findByRole('status')).toHaveTextContent('The policy requires approval.');
-    expect(screen.getByText(/document section 3: Critical changes need review/i)).toBeInTheDocument();
-    expect(fetchMock).toHaveBeenCalledWith('/api/ai/ask-attachment', expect.objectContaining({
-      method: 'POST',
-      credentials: 'include',
-      body: JSON.stringify({ taskId: task.id, question: 'What requires approval?' }),
-    }));
-  });
-
-  it('validates short attachment questions and surfaces API errors clearly', async () => {
-    const user = userEvent.setup();
-    const task = INITIAL_TASKS[0];
-    if (!task) throw new Error('Expected a seeded task for this test.');
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: false,
-      status: 503,
-      json: async () => ({
-        error: { message: 'Document search is unavailable.' },
-      }),
-    });
-    vi.stubGlobal('fetch', fetchMock);
-    render(
-      <TaskCard
-        task={{
-          ...task,
-          attachmentUrl: 'https://res.cloudinary.com/demo/raw/upload/policy.pdf',
-          attachmentName: 'policy.pdf',
-          attachmentKind: 'document',
-        }}
-      />,
-    );
-
-    await user.type(screen.getByLabelText('Ask a question about policy.pdf'), '   ');
-    await user.click(screen.getByRole('button', { name: 'Ask' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Enter at least 3 characters to ask a question.');
-    expect(fetchMock).not.toHaveBeenCalled();
-
-    await user.clear(screen.getByLabelText('Ask a question about policy.pdf'));
-    await user.type(screen.getByLabelText('Ask a question about policy.pdf'), 'What is the policy?');
-    await user.click(screen.getByRole('button', { name: 'Ask' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Document search is unavailable.');
   });
 
   it('registers a member and enters the workspace after receiving a session', async () => {
@@ -351,12 +279,12 @@ describe('PulseWorks AI Dashboard', () => {
     const tagInput = within(dialog).getByLabelText(/routing tags/i);
     await user.type(tagInput, 'otel-trace{Enter}');
 
-    const attachmentInput = within(dialog).getByLabelText(/attachment/i);
+    const attachmentInput = within(dialog).getByLabelText(/image attachment/i);
     await user.upload(
       attachmentInput,
       new File([new Uint8Array(5 * 1024 * 1024 + 1)], 'too-large.png', { type: 'image/png' }),
     );
-    expect(within(dialog).getByText(/Attachments must be 5 MB or smaller/i)).toBeInTheDocument();
+    expect(within(dialog).getByText(/Image attachments must be 5 MB or smaller/i)).toBeInTheDocument();
 
     await user.upload(
       attachmentInput,
@@ -384,36 +312,6 @@ describe('PulseWorks AI Dashboard', () => {
         'Task added to queue',
       ),
     ).toBeInTheDocument();
-  });
-
-  it('shows a clear API error and allows retry when the backend returns an empty 500 response', async () => {
-    const user = userEvent.setup();
-    let attempts = 0;
-    const fetchMock = vi.fn().mockImplementation((url: string) => {
-      if (url === '/api/auth/me') {
-        attempts += 1;
-        if (attempts === 1) {
-          return Promise.resolve(new Response('', { status: 500 }));
-        }
-        return Promise.resolve(
-          new Response(JSON.stringify({ data: null }), {
-            status: 401,
-            headers: { 'Content-Type': 'application/json' },
-          }),
-        );
-      }
-      return Promise.resolve(new Response(JSON.stringify({ data: [] }), { status: 200 }));
-    });
-    vi.stubGlobal('fetch', fetchMock);
-
-    render(<App />);
-
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      /Unable to reach the PulseWorks API \(HTTP 500\)/i,
-    );
-
-    await user.click(screen.getByRole('button', { name: 'Retry' }));
-    expect(await screen.findByRole('heading', { name: 'PulseWorks AI' })).toBeInTheDocument();
   });
 
   it('persists tasks without attachments and uses the API task ID', async () => {

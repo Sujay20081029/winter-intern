@@ -1,7 +1,6 @@
 import { useEffect, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { AlertCircle, Plus, ShieldCheck, Sparkles, X } from 'lucide-react';
-import { apiUrl, appEnv } from '../config/env';
-import { parseApiJson } from '../lib/http';
+import { appEnv } from '../config/env';
 import type { TaskItem } from '../types/task';
 import {
   AGENT_PIPELINES,
@@ -24,15 +23,7 @@ interface TaskCreationFormProps {
 
 const TOKEN_PRESETS = [4096, 16384, 32768, 65536, 128000] as const;
 const MAX_ATTACHMENT_SIZE = 5 * 1024 * 1024;
-const ALLOWED_ATTACHMENT_TYPES = [
-  'image/jpeg',
-  'image/png',
-  'image/gif',
-  'image/webp',
-  'application/pdf',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  'text/plain',
-];
+const ALLOWED_ATTACHMENT_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
 
 function createInitialDraft(): TaskCreationInput {
   return {
@@ -190,15 +181,12 @@ export function TaskCreationForm({ open, onClose, onCreateTask }: TaskCreationFo
         };
       }
 
-      const response = await fetch(apiUrl('/api/tasks'), {
+      const response = await fetch('/api/tasks', {
         ...requestInit,
         method: 'POST',
         credentials: 'include',
       });
-      const responseBody = await parseApiJson<{ data?: TaskItem; error?: { message?: string } }>(
-        response,
-        'Unable to create the task.',
-      );
+      const responseBody = await response.json();
       if (!response.ok) {
         throw new Error(responseBody.error?.message ?? 'Unable to create the task.');
       }
@@ -564,12 +552,12 @@ export function TaskCreationForm({ open, onClose, onCreateTask }: TaskCreationFo
 
           <div>
             <label htmlFor="task-attachment" className="mb-1.5 block text-sm font-medium text-slate-200">
-              Attachment <span className="text-xs font-normal text-slate-400">(optional, max 5 MB)</span>
+              Image attachment <span className="text-xs font-normal text-slate-400">(optional, max 5 MB)</span>
             </label>
             <input
               id="task-attachment"
               type="file"
-              accept="image/jpeg,image/png,image/gif,image/webp,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"
+              accept="image/jpeg,image/png,image/gif,image/webp"
               aria-describedby={attachmentError ? 'task-attachment-error' : 'task-attachment-help'}
               onChange={(event) => {
                 const file = event.target.files?.[0] ?? null;
@@ -577,13 +565,13 @@ export function TaskCreationForm({ open, onClose, onCreateTask }: TaskCreationFo
                 setSubmitError(null);
                 if (file && !ALLOWED_ATTACHMENT_TYPES.includes(file.type)) {
                   setAttachment(null);
-                  setAttachmentError('Choose a JPEG, PNG, GIF, WebP, PDF, DOCX, or TXT file.');
+                  setAttachmentError('Choose a JPEG, PNG, GIF, or WebP image.');
                   event.target.value = '';
                   return;
                 }
                 if (file && file.size > MAX_ATTACHMENT_SIZE) {
                   setAttachment(null);
-                  setAttachmentError('Attachments must be 5 MB or smaller.');
+                  setAttachmentError('Image attachments must be 5 MB or smaller.');
                   event.target.value = '';
                   return;
                 }
@@ -592,7 +580,7 @@ export function TaskCreationForm({ open, onClose, onCreateTask }: TaskCreationFo
               className="block w-full text-sm text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-800 file:px-3 file:py-2 file:text-xs file:font-medium file:text-slate-200 hover:file:bg-slate-700"
             />
             <p id="task-attachment-help" className="mt-1.5 text-xs text-slate-500">
-              Images and PDF, DOCX, or TXT documents are stored securely. Document text is indexed for questions.
+              Stored securely in Cloudinary; the HTTPS image URL is saved with the task.
             </p>
             {attachment && <p className="mt-1 text-xs text-cyan-300">{attachment.name}</p>}
             {attachmentError && (

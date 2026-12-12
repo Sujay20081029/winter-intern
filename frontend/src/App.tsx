@@ -7,8 +7,8 @@ import { Sidebar } from './components/Sidebar';
 import { SystemBanner } from './components/SystemBanner';
 import { TaskCard } from './components/TaskCard';
 import { TaskCreationForm } from './components/TaskCreationForm';
-import { apiUrl, appEnv } from './config/env';
-import { parseApiJson } from './lib/http';
+import { appEnv } from './config/env';
+import { readApiJson } from './lib/apiResponse';
 import { SystemBannerEngine } from './lib/systemBannerEngine';
 import type { SidebarFilter, TaskItem, WorkspacePage } from './types/task';
 
@@ -18,11 +18,8 @@ function getWorkspacePage(): WorkspacePage {
 }
 
 async function requestTasks(): Promise<TaskItem[]> {
-  const response = await fetch(apiUrl('/api/tasks'), { credentials: 'include' });
-  const body = await parseApiJson<{ data?: unknown; error?: { message?: string } }>(
-    response,
-    'Unable to load tasks.',
-  );
+  const response = await fetch('/api/tasks', { credentials: 'include' });
+  const body = await readApiJson(response);
   if (!response.ok) {
     throw new Error(body.error?.message ?? 'Unable to load tasks.');
   }
@@ -57,33 +54,32 @@ export function App() {
     setTaskError('');
   }, []);
 
-  const checkSession = useCallback(async () => {
-    setAuthLoading(true);
-    setAuthError('');
-    try {
-      const response = await fetch(apiUrl('/api/auth/me'), { credentials: 'include' });
-      if (response.status === 401) {
-        setUser(null);
-        return;
-      }
-      const body = await parseApiJson<{ data?: AuthUser; error?: { message?: string } }>(
-        response,
-        'Unable to verify your session.',
-      );
-      if (!response.ok) {
-        throw new Error(body.error?.message ?? 'Unable to verify your session.');
-      }
-      setUser(body.data ?? null);
-    } catch (error: unknown) {
-      setAuthError(error instanceof Error ? error.message : 'Unable to verify your session.');
-    } finally {
-      setAuthLoading(false);
-    }
-  }, []);
-
   useEffect(() => {
-    void checkSession();
-  }, [checkSession]);
+    let active = true;
+    fetch('/api/auth/me', { credentials: 'include' })
+      .then(async (response) => {
+        if (response.status === 401) return null;
+        const body = await readApiJson(response);
+        if (!response.ok) {
+          throw new Error(body.error?.message ?? 'Unable to verify your session.');
+        }
+        return body.data as AuthUser;
+      })
+      .then((authenticatedUser) => {
+        if (active) setUser(authenticatedUser);
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setAuthError(error instanceof Error ? error.message : 'Unable to verify your session.');
+        }
+      })
+      .finally(() => {
+        if (active) setAuthLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!user) {
@@ -161,7 +157,7 @@ export function App() {
 
   const handleLogout = async () => {
     try {
-      const response = await fetch(apiUrl('/api/auth/logout'), { method: 'POST', credentials: 'include' });
+      const response = await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' });
       if (!response.ok) throw new Error('Unable to sign out. Please try again.');
       setAuthError('');
       setUser(null);
@@ -182,15 +178,8 @@ export function App() {
     if (authError) {
       return (
         <main className="flex min-h-screen items-center justify-center px-4">
-          <div role="alert" className="max-w-md space-y-4 rounded-xl border border-rose-500/40 bg-rose-950/50 p-5 text-sm text-rose-200">
-            <p>{authError}</p>
-            <button
-              type="button"
-              onClick={() => void checkSession()}
-              className="rounded-lg border border-rose-400/40 bg-rose-900/50 px-3 py-1.5 text-xs font-medium text-rose-100 transition hover:bg-rose-900"
-            >
-              Retry
-            </button>
+          <div role="alert" className="max-w-md rounded-xl border border-rose-500/40 bg-rose-950/50 p-5 text-sm text-rose-200">
+            {authError}
           </div>
         </main>
       );
